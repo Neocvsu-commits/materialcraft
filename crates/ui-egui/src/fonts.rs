@@ -62,8 +62,8 @@ pub struct UiFonts {
 }
 
 impl UiFonts {
-    /// Update fallback fonts according to active language and whether the preferences dialog is open.
-    pub fn update(&mut self, ctx: &egui::Context, language: &str, preferences_open: bool) {
+    /// Update the fallbacks needed by the language or picker. Returns whether a new font stack was installed.
+    pub fn update(&mut self, ctx: &egui::Context, language: &str, preferences_open: bool) -> bool {
         let wanted = [language == "ar" || preferences_open, language == "zh-Hans" || preferences_open];
         let mut changed = false;
         for (index, want) in wanted.into_iter().enumerate() {
@@ -74,7 +74,7 @@ impl UiFonts {
             }
         }
         if !changed {
-            return;
+            return false;
         }
         let mut defs = crate::theme::font_definitions();
         // Reinstall both loaded scripts so opening the picker or switching languages
@@ -86,7 +86,8 @@ impl UiFonts {
                 defs.families.entry(FontFamily::Monospace).or_default().push(name.to_owned());
             }
         }
-        ctx.set_fonts(defs);
+        crate::theme::load_fonts(ctx, defs);
+        true
     }
 
     /// Whether an Arabic fallback font has been found and loaded.
