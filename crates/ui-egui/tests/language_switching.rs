@@ -43,29 +43,36 @@ fn language_switching_and_arabic_translations_work() {
 
 #[cfg(not(target_arch = "wasm32"))]
 #[test]
-fn startup_uses_a_readable_language_and_keeps_the_chinese_preference() {
+fn startup_uses_a_readable_language_and_keeps_the_preference() {
     use materialcraft_ui_egui::{MaterialCraftApp, UiState, fonts::UiFonts, i18n::os_language};
 
     let _language = LANGUAGE.lock().unwrap();
     let probe_ctx = egui::Context::default();
     materialcraft_ui_egui::framework::install_headless(&probe_ctx);
     let mut fonts = UiFonts::default();
-    fonts.update(&probe_ctx, "zh-Hans", false);
-    let mut stored = MemoryStorage::default();
-    let mut saved = UiState::default();
-    saved.prefs.language = "zh-Hans".into();
-    eframe::set_value(&mut stored, "ui", &saved);
+    fonts.update(&probe_ctx, "en", true);
 
-    for (storage, requested) in [(None, os_language()), (Some(&stored as &dyn eframe::Storage), "zh-Hans")] {
+    for (requested, saved_preference) in [(os_language(), false), ("zh-Hans", true), ("ar", true)] {
+        let mut stored = MemoryStorage::default();
+        if saved_preference {
+            let mut saved = UiState::default();
+            saved.prefs.language = requested.into();
+            eframe::set_value(&mut stored, "ui", &saved);
+
+            // Headless startup has no installed fallbacks, regardless of system fonts.
+            let _headless = MaterialCraftApp::headless(materialcraft_engine::new_session(), saved);
+            assert_eq!(current().code, "en");
+        }
+
         let ctx = egui::Context::default();
         materialcraft_ui_egui::framework::install_headless(&ctx);
         let mut cc = eframe::CreationContext::_new_kittest(ctx.clone());
-        cc.storage = storage;
+        cc.storage = saved_preference.then_some(&stored as &dyn eframe::Storage);
         let mut app = MaterialCraftApp::new(&cc, materialcraft_engine::new_session());
         // Keep offscreen frames out of the user's thumbnail cache
         app.thumbs = Default::default();
         app.ui.windows.home = false;
-        let expected = if requested == "zh-Hans" && !fonts.covers_language(requested) { "en" } else { requested };
+        let expected = if fonts.covers_language(requested) { requested } else { "en" };
         assert_eq!(current().code, expected);
 
         for preferences_open in [false, true, false] {
@@ -73,9 +80,14 @@ fn startup_uses_a_readable_language_and_keeps_the_chinese_preference() {
             ctx.run_ui(egui::RawInput::default(), |ui| {
                 app.step(ui.ctx());
                 assert_eq!(current().code, expected);
+                let expected_label = match expected {
+                    "ar" => "التفضيلات",
+                    "zh-Hans" => "首选项",
+                    _ => "Preferences",
+                };
+                let label = tr("Preferences");
+                assert_eq!(label, expected_label);
                 if requested == "zh-Hans" {
-                    let label = tr("Preferences");
-                    assert_eq!(label, if expected == "en" { "Preferences" } else { "首选项" });
                     for family in [
                         egui::FontFamily::Proportional,
                         egui::FontFamily::Monospace,

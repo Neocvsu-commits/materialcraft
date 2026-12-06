@@ -495,7 +495,7 @@ impl eframe::App for MaterialCraftApp {
 impl MaterialCraftApp {
     fn display_language(&self) -> &str {
         let requested = self.ui.prefs.language.as_str();
-        if requested == "zh-Hans" && !self.fonts.covers_language(requested) { "en" } else { requested }
+        if self.fonts.covers_language(requested) { requested } else { "en" }
     }
 
     fn update_fonts_and_language(&mut self, ctx: &egui::Context) {
